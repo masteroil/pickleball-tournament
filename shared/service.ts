@@ -50,13 +50,26 @@ export function mutate(
   act: Action,
   now: number,
 ) {
+  const oldMatches = act.kind === "regenerate" ? d.matches : [];
   const audit = apply(d, t, actor, act, now);
   const occupied = others.flatMap((v) => v.matches);
   const collides = (
     a: Division["matches"][number],
     b: Division["matches"][number],
   ) => a.court === b.court || Boolean(a.ref && a.ref === b.ref);
-  if (["generate", "playoffs"].includes(act.kind)) {
+  if (act.kind === "regenerate") {
+    const kept = new Set(oldMatches);
+    const fixed = [...occupied, ...d.matches.filter(m => kept.has(m))];
+    const fresh = d.matches.filter(m => !kept.has(m));
+    const first = Math.min(...fresh.map(m => m.slot));
+    const start = act.data?.entry && d.config.format !== "elimination"
+      ? Math.max(-1,...fixed.map(m => m.slot)) + 1
+      : Math.min(...oldMatches.map(m => m.slot));
+    for (const m of fresh) m.slot += start - first;
+    while (fresh.some(m => fixed.some(x => x.court === m.court && x.slot === m.slot))) {
+      fresh.forEach(m => m.slot++);
+    }
+  } else if (["generate", "playoffs"].includes(act.kind)) {
     const generated = d.matches.filter(
       (m) => act.kind === "generate" || m.phase === "playoff",
     );

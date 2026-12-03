@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { demoDivision, demoTournament } from "../shared/seed";
+import { demoDivision, demoTournament, guideEvents } from "../shared/seed";
 import { apply, table, qualifiers, playoffs } from "../shared/engine";
 import { mutate } from "../shared/service";
 import {
@@ -127,5 +127,31 @@ describe("scoring and confirmed results", () => {
     expect(Math.min(...d.matches.map((m) => m.slot))).toBeGreaterThan(
       Math.max(...other.matches.map((m) => m.slot)),
     );
+  });
+});
+
+describe("regenerating a division draw", () => {
+  it("adds the late player's games while retaining existing court and umpire assignments", () => {
+    const d = guideEvents().find(event => event.id === "ms")!;
+    const run = (kind: string, data = {}, actor = admin) =>
+      mutate(d, demoTournament, [], actor, {kind, data, expected: d.revision, requestId: crypto.randomUUID()}, 100);
+    run("generate");
+    d.matches[0].ref = "umpire";
+    const existing = structuredClone(d.matches);
+    const pool = 3;
+    const opponents = d.teams.filter(team => team.pool === pool);
+    const entry = {pool, players: ["Late entrant"]};
+    expect(() => run("regenerate", {entry}, ref)).toThrow("Permission");
+    run("regenerate", {entry});
+    const player = d.teams.find(team => team.name === "Late entrant")!;
+    const added = d.matches.filter(m => m.a === player.id || m.b === player.id);
+    expect(added.map(m => m.a === player.id ? m.b : m.a).sort()).toEqual(opponents.map(t => t.id).sort());
+    expect(new Set(added.map(m => m.slot)).size).toBe(added.length);
+    for (const match of existing) expect(d.matches.find(m => m.id === match.id)).toEqual(match);
+    expect(() => run("regenerate", {entry})).toThrow("already registered");
+    run("regenerate");
+    expect(d.matches).toHaveLength(existing.length + opponents.length);
+    d.matches[0].status = "live";
+    expect(() => run("regenerate")).toThrow("before this division starts");
   });
 });

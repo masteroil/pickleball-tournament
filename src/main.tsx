@@ -1080,6 +1080,7 @@ function Admin({
   umpires: {uid:string; name:string; active:boolean}[];
 }) {
   const [teams, setTeams] = useState(d.teams);
+  const [regenerating, setRegenerating] = useState(false);
   return (
     <>
       <div className="sectionhead">
@@ -1100,6 +1101,7 @@ function Admin({
           >
             Generate schedule
           </button>
+          {d.matches.length > 0 && <button disabled={d.matches.some(m => m.started || m.status !== "scheduled")} onClick={() => setRegenerating(!regenerating)}>Regenerate schedule</button>}
           {d.config.format === "hybrid" && (
             <button onClick={() => action("playoffs")}>
               Generate playoffs
@@ -1116,6 +1118,23 @@ function Admin({
             {t.paused ? "Resume" : "Pause"} operations
           </button>
         </div>
+        {regenerating && <form className="form panel" onSubmit={async e => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          const players = fields.getAll("player").map(value => String(value).trim());
+          const adding = players.some(Boolean);
+          if (!window.confirm(adding ? "Add this entry and regenerate this division’s schedule?" : "Rebuild this division’s schedule and replace its court and umpire assignments?")) return;
+          const entry = adding ? {pool: Number(fields.get("pool")), players} : undefined;
+          if (await action("regenerate", {entry})) setRegenerating(false);
+        }}>
+          <h4>{d.config.name}</h4>
+          <p>Leave the names blank to rebuild the current draw, or enter a late registration.</p>
+          {(d.config.type === "singles" ? ["Player name"] : ["First partner","Second partner"]).map(label =>
+            <Field label={label} key={label}><input name="player" maxLength={100}/></Field>)}
+          <Field label="Pool"><select name="pool">{d.config.sizes.map((_,i) => <option key={i} value={i}>{pool(i)}</option>)}</select></Field>
+          <button className="primary">Confirm regeneration</button>
+          <button type="button" onClick={() => setRegenerating(false)}>Cancel</button>
+        </form>}
         {d.review && (
           <p className="notice error">
             Bracket needs review. Inspect dependent matches before resuming.{" "}

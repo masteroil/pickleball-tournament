@@ -245,7 +245,39 @@ export function apply(
     );
   }
   const before = m ? structuredClone(m.games) : [];
-  if (kind === "generate") {
+  if (kind === "regenerate") {
+    check(!action.match && d.matches.length && d.matches.every(x => x.status === "scheduled" && !x.started), "Regeneration is available only before this division starts");
+    const previous = d.matches;
+    if (data.entry) {
+      const pool = integer(data.entry.pool, 0, d.config.sizes.length - 1);
+      check(Array.isArray(data.entry.players), "Enter the player names");
+      const players = data.entry.players.map((p: unknown) => clean(p));
+      const name = players.join(" & ");
+      check(!d.teams.some(entry => entry.players.map(p => p.toLowerCase()).sort().join("|") === players.map((p:string) => p.toLowerCase()).sort().join("|")), "Entry is already registered");
+      const config = {...d.config, sizes: [...d.config.sizes]};
+      config.sizes[pool]++;
+      const teams = [...d.teams, {id: "late-" + action.requestId, name, players, pool}];
+      newDivision(d.id, config, teams);
+      d.config = config;
+      d.teams = teams;
+    }
+    d.matches = d.config.format === "elimination" ? playoffs(d,t.courts.length) : poolSchedule(d,t.courts.length);
+    const version = Math.max(...previous.map(x => x.version)) + 1;
+    for (const match of d.matches) match.version = version;
+    if (data.entry && d.config.format !== "elimination") {
+      // Keep existing fixtures, court assignments and QR match links when extending the draw.
+      const remaining = previous.filter(x => x.phase === "pool");
+      let number = Math.max(0,...remaining.map(x => Number(x.id.slice(1)) || 0));
+      d.matches = d.matches.map(match => {
+        const index = remaining.findIndex(x => x.pool === match.pool &&
+          ((x.a === match.a && x.b === match.b) || (x.a === match.b && x.b === match.a)));
+        if (index >= 0) return remaining.splice(index,1)[0];
+        return {...match, id: "P" + (++number)};
+      });
+    }
+    d.orders = {};
+    d.review = false;
+  } else if (kind === "generate") {
     check(!d.matches.length, "Schedule already exists");
     d.matches =
       d.config.format === "elimination"
