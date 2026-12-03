@@ -56,14 +56,7 @@ export function mutate(
     const match = d.matches.find(m => m.id === act.match);
     const court = act.data?.court;
     check(match && Number.isInteger(court) && court >= 0 && court < t.courts.length, "Invalid court");
-    if (court !== match.court) {
-      const fixtures = [...others.flatMap(event => event.matches), ...d.matches.filter(m => m !== match)];
-      let slot = match.slot;
-      while (fixtures.some(m => m.slot === slot && m.court === court) ||
-        d.matches.some(m => m !== match && m.slot === slot && [match.a, match.b].some(id => id === m.a || id === m.b))) slot++;
-      match.slot = slot;
-      match.court = court;
-    }
+    match.court = court;
   }
   const audit = apply(d, t, actor, act, now);
   const occupied = others.flatMap((v) => v.matches);
@@ -95,13 +88,13 @@ export function mutate(
       );
       generated.forEach((m) => (m.slot += offset));
     }
-  } else if (act.kind === "assign" || act.kind === "start") {
+  } else if (act.kind === "start") {
     const m = d.matches.find((x) => x.id === act.match)!;
     check(
       !occupied.some(
         (x) =>
           collides(x, m) &&
-          (act.kind === "assign" ? x.slot === m.slot : x.status === "live"),
+          x.status === "live",
       ),
       "Court or referee conflict in another division",
     );

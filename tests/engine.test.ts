@@ -169,6 +169,11 @@ describe("parallel division play and court QR scoring", () => {
         {kind, data, match:m.id, expected:m.version, requestId:crypto.randomUUID()}, 102);
     };
     const scheduled = women.matches[0];
+    const otherFixture = men.matches[0];
+    scheduled.slot = otherFixture.slot;
+    mutate(women, demoTournament, [men], admin,
+      {kind:"assign", data:{court:otherFixture.court,ref:""}, match:scheduled.id, expected:scheduled.version, requestId:"without-time"}, 99);
+    expect(scheduled.court).toBe(otherFixture.court);
     mutate(women, {...demoTournament, paused:true}, [men], admin,
       {kind:"queueCourt", data:{court:2}, match:scheduled.id, expected:scheduled.version, requestId:"pick-next"}, 100);
     expect(scheduled).toMatchObject({queuedAt:100,court:2,status:"scheduled"});

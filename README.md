@@ -19,7 +19,7 @@ Use Node 22.13 or newer. Run `npm ci` and `npm run dev`. The development demo us
 5. When every pool result is confirmed, generate playoffs. Resolve statistical ties in Manage by entering the ordered team IDs and reason. Confirming a semifinal advances its winner. The championship card names the champion.
 6. Reopen an erroneous result, correct the game scores with a reason and confirm again. Check affected bracket matches and record the desk decision. Use QR codes for tournament or court access. TV mode provides large, dark court cards.
 
-Pool schedules use sixteen half-hour slots per day from 09:00 local venue time, rolling over to 09:00 the next day. Manual slot edits control the day and time. Arrange breaks before broadcasting the schedule.
+Court assignments use match order. Multiple upcoming matches can share a court. Only one match can be live on a court at a time.
 
 ## El Nido event preset
 

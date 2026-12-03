@@ -717,12 +717,6 @@ function SignIn({ run, done }: { run: Run; done: (name: string) => void }) {
 }
 type ActionFn = (kind: string, data?: any, m?: Match) => Promise<boolean>;
 type Names = (id: string) => string;
-function slotTime(t: Tournament, n: number) {
-  const dt = new Date(t.date + "T09:00:00Z");
-  dt.setUTCDate(dt.getUTCDate() + Math.floor(n / 16));
-  dt.setUTCMinutes(dt.getUTCMinutes() + (n % 16) * 30);
-  return dt.toISOString().slice(5, 16).replace("T", " ");
-}
 function GameList({t, d, open}: {t: Tournament; d: Division; open: (id: string) => void}) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
@@ -740,7 +734,7 @@ function GameList({t, d, open}: {t: Tournament; d: Division; open: (id: string) 
   );
   return <section>
     <div className="sectionhead"><h2>Game list</h2><span>{d.config.name}</span></div>
-    {preview && <p>Draw preview · Court assignments and times appear once the schedule is generated.</p>}
+    {preview && <p>Draw preview · Court assignments appear once the schedule is generated.</p>}
     <div className="selectors">
       <Field label="Find player or match"><input type="search" value={query} onChange={e => setQuery(e.target.value)} /></Field>
       <Field label="Pool or stage"><select value={group} onChange={e => setGroup(e.target.value)}>
@@ -750,7 +744,7 @@ function GameList({t, d, open}: {t: Tournament; d: Division; open: (id: string) 
     </div>
     <div className="game-list">{filtered.map(m => <article key={m.id} className="panel game-row">
       <div className="game-meta"><b>{m.id} · {stage(m)}</b>
-        {!preview && <small>{slotTime(t,m.slot)} · {t.courts[m.court]}</small>}
+        {!preview && <small>{t.courts[m.court]}</small>}
       </div>
       <div>{[player(m.a,m.fromA),player(m.b,m.fromB)].map((name,i) =>
         <div className="game-player" key={i}><strong>{name}</strong>
@@ -786,8 +780,6 @@ function MatchList({
           <div key={x.id}>
             <div className="matchrow">
               <small>
-                {slotTime(t, x.slot)}
-                <br />
                 {t.courts[x.court]} · {x.id}
               </small>
               <button className="textbtn" onClick={() => open(x.id)}>
@@ -811,7 +803,6 @@ function MatchList({
                       "assign",
                       {
                         court: +f.get("court")!,
-                        slot: +f.get("slot")!,
                         ref: serverMode ? x.ref : String(f.get("ref") || ""),
                       },
                       x,
@@ -828,14 +819,6 @@ function MatchList({
                       </option>
                     ))}
                   </select>
-                </Field>
-                <Field label="30-minute slot (0 = 09:00, 16 = next day)">
-                  <input
-                    type="number"
-                    min="0"
-                    name="slot"
-                    defaultValue={x.slot}
-                  />
                 </Field>
                 {!serverMode && <Field label="Umpire username or account ID"><input name="ref" defaultValue={x.ref} /></Field>}
                 <button>Save assignment</button>

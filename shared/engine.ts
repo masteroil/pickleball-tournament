@@ -321,24 +321,12 @@ export function apply(
       m.queuedAt = now;
     } else if (kind === "assign") {
       check(m.status === "scheduled", "Only scheduled matches can be moved");
-      const court = integer(data.court, 0, t.courts.length - 1),
-        slot = integer(data.slot, 0, 2000);
-      check(
-        !d.matches.some(
-          (x) =>
-            x.id !== m.id &&
-            x.slot === slot &&
-            (x.court === court ||
-              [m.a, m.b].some((id) => id && (x.a === id || x.b === id)) ||
-              (data.ref && x.ref === data.ref)),
-        ),
-        "Time slot conflicts with another assignment",
-      );
+      const court = integer(data.court, 0, t.courts.length - 1);
       check(
         typeof data.ref === "string" && data.ref.length <= 128,
         "Invalid referee",
       );
-      Object.assign(m, { court, slot, ref: data.ref });
+      Object.assign(m, { court, ref: data.ref });
     } else if (kind === "start") {
       check(m.status === "scheduled" && m.a && m.b, "Match is not ready");
       check(
