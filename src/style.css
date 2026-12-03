@@ -584,3 +584,13 @@ footer span {
 .tree-winner {color:#08754c}
 
 .serve-dots { color:#087d58; display:inline-block; font-size:.83em; letter-spacing:.12em; background:#e4f7ed; border-radius:.4em; padding:0 .25em; vertical-align:middle }
+
+.game-list {display:grid; gap:.65rem}
+.game-row.panel {margin:0; display:grid; align-items:center; grid-template-columns:minmax(8rem,1fr) minmax(12rem,2.4fr) auto; gap:1rem}
+.game-meta, .game-detail {display:grid; gap:.35rem}
+.game-player {display:flex; align-items:baseline; justify-content:space-between; gap:1rem; padding:.2rem 0}
+.game-player span {white-space:nowrap; font-variant-numeric:tabular-nums}
+@media(max-width:640px) {
+  .game-row.panel {grid-template-columns:1fr; gap:.5rem}
+  .game-detail {display:flex; align-items:center; justify-content:space-between}
+}

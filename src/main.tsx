@@ -14,7 +14,7 @@ import {
 } from "../shared/model";
 import { guideDivisions } from "../shared/schedule";
 import { officialRoster } from "../shared/official-roster";
-import { table } from "../shared/engine";
+import { table, poolSchedule, playoffs } from "../shared/engine";
 import { Field, Wizard, TeamEditor, pool, type Run } from "./forms";
 import "./style.css";
 const uuid = () => newId();
@@ -152,6 +152,7 @@ function App() {
   const publicPages = [
     ["live", "Live courts"],
     ["schedule", "Schedule"],
+    ["games", "Game list"],
     ["standings", "Standings"],
     ["bracket", "Bracket"],
     ["roster", "Official roster"],
@@ -305,7 +306,7 @@ function App() {
                 <Field label="Tournament">
                   <select
                     value={t?.id || ""}
-                    onChange={(e) => go("live", e.target.value, "")}
+                    onChange={(e) => go(page === "games" ? "games" : "live", e.target.value, "")}
                   >
                     {!t && <option value="">Choose a tournament</option>}
                     {s.catalog.map((x) => (
@@ -320,7 +321,7 @@ function App() {
                 <Field label="Division">
                   <select
                     value={d?.id}
-                    onChange={(e) => go("live", tid, e.target.value)}
+                    onChange={(e) => go(page === "games" ? "games" : "live", tid, e.target.value)}
                   >
                     {s.events.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -476,6 +477,7 @@ function App() {
                 </div>
               </>
             )}
+            {page === "games" && <GameList key={tid + "/" + d.id} t={t} d={d} open={id => nav("match", id)} />}
             {["schedule", "ref"].includes(page) && (
               <>
                 <div className="sectionhead">
@@ -722,6 +724,44 @@ function slotTime(t: Tournament, n: number) {
   dt.setUTCDate(dt.getUTCDate() + Math.floor(n / 16));
   dt.setUTCMinutes(dt.getUTCMinutes() + (n % 16) * 30);
   return dt.toISOString().slice(5, 16).replace("T", " ");
+}
+function GameList({t, d, open}: {t: Tournament; d: Division; open: (id: string) => void}) {
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("");
+  const preview = d.matches.length === 0;
+  const matches = React.useMemo(() => {
+    if (!preview) return [...d.matches].sort((a,b) => a.slot - b.slot || a.court - b.court);
+    return d.config.format === "elimination" ? playoffs(d, t.courts.length) : poolSchedule(d, t.courts.length);
+  }, [d, t.courts.length, preview]);
+  const stage = (m: Match) => m.phase === "pool" ? pool(m.pool) : "Playoffs";
+  const player = (id:string, from:string) => id ? displayName(d,id) : from ? "Winner of " + from : "Pending qualifier";
+  const search = query.trim().toLocaleLowerCase();
+  const filtered = matches.filter(m =>
+    (!group || stage(m) === group) &&
+    [m.id, player(m.a,m.fromA), player(m.b,m.fromB)].some(text => text.toLocaleLowerCase().includes(search))
+  );
+  return <section>
+    <div className="sectionhead"><h2>Game list</h2><span>{d.config.name}</span></div>
+    {preview && <p>Draw preview · Court assignments and times appear once the schedule is generated.</p>}
+    <div className="selectors">
+      <Field label="Find player or match"><input type="search" value={query} onChange={e => setQuery(e.target.value)} /></Field>
+      <Field label="Pool or stage"><select value={group} onChange={e => setGroup(e.target.value)}>
+        <option value="">All pools and stages</option>
+        {Array.from(new Set(matches.map(stage))).map(label => <option key={label}>{label}</option>)}
+      </select></Field>
+    </div>
+    <div className="game-list">{filtered.map(m => <article key={m.id} className="panel game-row">
+      <div className="game-meta"><b>{m.id} · {stage(m)}</b>
+        {!preview && <small>{slotTime(t,m.slot)} · {t.courts[m.court]}</small>}
+      </div>
+      <div>{[player(m.a,m.fromA),player(m.b,m.fromB)].map((name,i) =>
+        <div className="game-player" key={i}><strong>{name}</strong>
+          <span>{m.status === "scheduled" ? "—" : m.games.map(g => g[i]).join(" · ")}</span>
+        </div>)}</div>
+      {!preview && <div className="game-detail"><Status value={m.status}/><button onClick={() => open(m.id)} aria-label={"Open match "+m.id}>View match</button></div>}
+    </article>)}</div>
+    {!filtered.length && <p>No games match your selection.</p>}
+  </section>;
 }
 function MatchList({
   list,
