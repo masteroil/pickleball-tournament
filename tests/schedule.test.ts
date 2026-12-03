@@ -64,7 +64,7 @@ describe("round robin and court allocation", () => {
       return [schedule(teams, 3, d.doubleThree).length, entrants - 1];
     });
     expect(counts).toEqual([
-      [42, 7],
+      [46, 7],
       [22, 3],
       [22, 3],
       [18, 3],
@@ -73,7 +73,7 @@ describe("round robin and court allocation", () => {
       [10, 3],
       [16, 3],
     ]);
-    expect(counts.flat().reduce((a, b) => a + b, 0)).toBe(201);
+    expect(counts.flat().reduce((a, b) => a + b, 0)).toBe(205);
   });
 });
 

@@ -18,8 +18,8 @@ async function request(path: string, p?: unknown) {
   }
   return result;
 }
-export async function enterCourt(tid: string, court: number, code: string) {
-  const result = await request("court-entry", {tid, court, code});
+export async function enterCourt(tid: string, court: number) {
+  const result = await request("court-entry", {tid, court});
   sessionStorage.setItem("court-token", result.token);
   window.dispatchEvent(new Event("session"));
   return result.uid as string;

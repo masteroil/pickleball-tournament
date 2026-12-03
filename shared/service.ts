@@ -51,6 +51,20 @@ export function mutate(
   now: number,
 ) {
   const oldMatches = act.kind === "regenerate" ? d.matches : [];
+  if (act.kind === "start" && act.data?.court !== undefined) {
+    check(actor.role === "admin", "Permission denied");
+    const match = d.matches.find(m => m.id === act.match);
+    const court = act.data.court;
+    check(match && Number.isInteger(court) && court >= 0 && court < t.courts.length, "Invalid court");
+    if (court !== match.court) {
+      const fixtures = [...others.flatMap(event => event.matches), ...d.matches.filter(m => m !== match)];
+      let slot = match.slot;
+      while (fixtures.some(m => m.slot === slot && m.court === court) ||
+        d.matches.some(m => m !== match && m.slot === slot && [match.a, match.b].some(id => id === m.a || id === m.b))) slot++;
+      match.slot = slot;
+      match.court = court;
+    }
+  }
   const audit = apply(d, t, actor, act, now);
   const occupied = others.flatMap((v) => v.matches);
   const collides = (

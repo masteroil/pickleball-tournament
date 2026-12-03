@@ -21,6 +21,7 @@ export function change(
   r: RecordSet | undefined,
   uid: string,
   p: any,
+  scoringCourt?: number,
 ): RecordSet {
   const mode = p.mode;
   if (mode === "create") {
@@ -44,7 +45,7 @@ export function change(
         d,
         r.t,
         r.events.filter((e) => e !== d),
-        { uid, role },
+        scoringCourt === undefined ? {uid, role} : {uid, role:"referee", court:scoringCourt},
         p.action,
         Date.now(),
       );

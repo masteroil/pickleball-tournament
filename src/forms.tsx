@@ -169,7 +169,7 @@ export function Wizard({
           </Field>
           {preset === "guide" ? (
             <p>
-              Loads 98 entries across eight divisions, including the published singles and doubles pool draws.
+              Loads 99 entries across eight divisions, including the published singles and doubles pool draws.
             </p>
           ) : (
             <div className="formgrid">

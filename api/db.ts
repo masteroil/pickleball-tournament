@@ -173,13 +173,13 @@ export async function save(
       );
   }
 }
-export function publicDivision(d: Division): Division {
+export function publicDivision(d: Division, scoringCourt?: number): Division {
   return {
     ...d,
     orders: d.published ? d.orders : {},
     matches: d.matches.map((m) => ({
       ...m,
-      undo: [],
+      undo: m.court === scoringCourt ? m.undo : [],
       reason: "",
       ref: "",
       confirmedBy: "",

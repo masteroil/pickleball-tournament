@@ -19,6 +19,7 @@ export const officialRoster: Record<string, string[][]> = {
     ["Emmanuel Halog"],
     ["Alexander Salazar"],
     ["Alibaer Islao"],
+    ["Pierre-Yves Benoit"],
     ["Emmanuel Prospero Austria"],
     ["Mohammad Ikbal Madale"],
     ["Johary Alibaer"],

@@ -155,3 +155,27 @@ describe("regenerating a division draw", () => {
     expect(() => run("regenerate")).toThrow("before this division starts");
   });
 });
+
+describe("parallel division play and court QR scoring", () => {
+  it("starts another division on a free court and limits QR scoring to its court", () => {
+    const entries = guideEvents();
+    const men = entries.find(d => d.id === "bm")!;
+    const women = entries.find(d => d.id === "bw")!;
+    for (const d of [men, women]) mutate(d, demoTournament, [], admin,
+      {kind:"generate", expected:d.revision, requestId:crypto.randomUUID()}, 100);
+    const run = (d: Division, other: Division, actor: Staff, kind: string, data = {}) => {
+      const m = d.matches[0];
+      return mutate(d, demoTournament, [other], actor,
+        {kind, data, match:m.id, expected:m.version, requestId:crypto.randomUUID()}, 102);
+    };
+    run(men,women,admin,"start",{court:0});
+    expect(() => run(structuredClone(women),men,admin,"start",{court:0})).toThrow("conflict");
+    run(women,men,admin,"start",{court:2});
+    const qr: Staff = {role:"referee",uid:"visitor",court:2};
+    run(women,men,qr,"rally",{side:0});
+    expect(women.matches[0].games).toEqual([[1,0]]);
+    expect(men.matches[0].status).toBe("live");
+    expect(() => run(men,women,qr,"rally",{side:0})).toThrow("Permission");
+    expect(() => run(women,men,qr,"assign",{court:1})).toThrow("Permission");
+  });
+});

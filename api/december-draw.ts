@@ -1,3 +1,4 @@
+import { mutate } from "../shared/service";
 import { guideEvents } from "../shared/seed";
 import { client, collection, load, save } from "./db";
 
@@ -38,5 +39,22 @@ export async function updateDecemberDraw() {
     }
     if (changed.length) await save(record, session, changed);
     await collection("tournaments").updateOne({ tournamentId }, { $set: { decemberDrawApplied: true, decemberDrawRevision: 2 } }, { session });
+  }));
+}
+
+export async function registerLateMensSinglesPlayer() {
+  const tournamentId = "8c3bae5a73cff23a7d2c1d07e77d6ee9";
+  await client.withSession(session => session.withTransaction(async () => {
+    const record = await load(tournamentId, session);
+    const d = record?.events.find(event => event.id === "ms");
+    if (!record || !d || record.t.name !== "El Nido Pickleball Open 2026") return;
+    if (d.teams.some(t => t.players.includes("Pierre-Yves Benoit"))) return;
+    if (!d.matches.length || d.matches.some(m => m.started || m.status !== "scheduled")) return;
+    const audit = mutate(d, record.t, record.events.filter(x => x !== d),
+      {uid: record.t.owner, role: "admin"},
+      {kind:"regenerate", requestId:"late-pierre-yves-benoit", expected:d.revision,
+        data:{entry:{pool:3, players:["Pierre-Yves Benoit"]}}}, Date.now());
+    (record.history[d.id] ??= []).push(audit);
+    await save(record, session, [d.id]);
   }));
 }

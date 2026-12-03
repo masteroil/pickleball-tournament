@@ -68,7 +68,7 @@ export type Tournament = {
   paused: boolean;
   owner: string;
 };
-export type Staff = { uid: string; role: "admin" | "referee" | "spectator" };
+export type Staff = { court?: number; uid: string; role: "admin" | "referee" | "spectator" };
 export type Action = {
   kind: string;
   requestId: string;

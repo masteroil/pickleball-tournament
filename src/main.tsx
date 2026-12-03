@@ -161,15 +161,22 @@ function App() {
     .flatMap((event) => event.matches.map((match) => ({ event, match })))
     .sort((a, b) => a.match.slot - b.match.slot);
   const courtNumber = /^\d+$/.test(mid) ? Number(mid) : -1;
-  const [courtLogin, setCourtLogin] = useState("");
-  const courtKey = JSON.stringify([tid, mid, s.uid]);
-  useEffect(() => { if (page !== "court") setCourtLogin(""); }, [page]);
-  const needsCourtCode = serverMode && !admin && courtLogin !== courtKey;
-  const validCourt =
-    t?.id === tid && courtNumber >= 0 && courtNumber < t.courts.length;
-  const canScore = (match: Match) => admin || (s.role === "referee" && (s.court == null || s.court === match.court) && (match.ref === s.uid || (s.court === match.court && !match.ref)));
+  const validCourt = t?.id === tid && courtNumber >= 0 && courtNumber < t.courts.length;
+  const needsCourtSession = serverMode && !admin && (s.role !== "referee" || s.court !== courtNumber);
+  const [courtError, setCourtError] = useState("");
+  const [courtAttempt, retryCourt] = useState(0);
+  useEffect(() => {
+    if (page !== "court" || !validCourt || !needsCourtSession) return;
+    let active = true;
+    setCourtError("");
+    import("./remote").then(async remote => { if (active) await remote.enterCourt(tid, courtNumber); })
+      .catch(e => { if (active) setCourtError(e.message); });
+    return () => { active = false; };
+  }, [page, tid, courtNumber, validCourt, needsCourtSession, courtAttempt]);
+  const canScore = (match: Match) => admin || (s.role === "referee" &&
+    (s.court == null ? match.ref === s.uid : s.court === match.court));
   const assigned =
-    page === "court" && validCourt && staff && !needsCourtCode
+    page === "court" && validCourt && staff && !needsCourtSession
       ? tournamentMatches.filter(
           ({ match }) =>
             match.court === courtNumber &&
@@ -321,7 +328,7 @@ function App() {
                 <Field label="Division">
                   <select
                     value={d?.id}
-                    onChange={(e) => go(page === "games" ? "games" : "live", tid, e.target.value)}
+                    onChange={(e) => go(["games","schedule","admin","ref"].includes(page) ? page : "live", tid, e.target.value)}
                   >
                     {s.events.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -369,7 +376,7 @@ function App() {
         {page === "roster" ? (
           <section>
             <h2>El Nido Pickleball Open 2026 · Official roster</h2>
-            <p>98 entries across 8 divisions · December 4–6, El Nido Pickle Park</p>
+            <p>99 entries across 8 divisions · December 4–6, El Nido Pickle Park</p>
             {guideDivisions.map(({code,name,sizes}) => (
               <section className="panel" key={code}>
                 <h3>{name} ({officialRoster[code].length})</h3>
@@ -385,27 +392,11 @@ function App() {
             <h2>
               {validCourt ? t?.courts[courtNumber] : "Court"} umpire scoring
             </h2>
-            {!s.uid || needsCourtCode ? (
-              serverMode ? <form className="form narrow" onSubmit={async e => {
-                e.preventDefault();
-                const code = String(new FormData(e.currentTarget).get("code"));
-                await run(async () => {
-                  const uid = await (await import("./remote")).enterCourt(tid, courtNumber, code);
-                  setCourtLogin(JSON.stringify([tid, mid, uid]));
-                });
-              }}>
-                <Field label="Enter umpire code"><input type="password" inputMode="numeric" name="code" required pattern="[0-9]{5,12}" autoComplete="off" /></Field>
-                <button className="primary">Open court scoring</button>
-              </form> : <SignIn run={run} done={() => {}} />
-            ) : (
-              <p>
-                {!validCourt
-                  ? "This court is unavailable for your account."
-                  : nextMatch
-                    ? "Opening your match…"
-                    : "No available match on this court. Check the schedule for the next game."}
-              </p>
-            )}
+            {courtError ? <p>{courtError} <button onClick={() => retryCourt(n => n+1)}>Retry</button></p>
+              : !serverMode && !s.uid ? <SignIn run={run} done={() => {}} />
+              : <p>{!validCourt ? "Looking up this court…" : needsCourtSession || nextMatch
+                ? "Opening court scoring…" : "No available match on this court."}</p>}
+
           </section>
         ) : page === "signin" ? (
           <SignIn run={run} done={() => nav(serverMode ? "live" : "ref")} />
@@ -491,7 +482,7 @@ function App() {
                 ) : (
                   <MatchList
                     list={d.matches.filter(
-                      (x) => page !== "ref" || admin || x.ref === s.uid,
+                      (x) => page !== "ref" || canScore(x),
                     )}
                     t={t}
                     names={names}
@@ -587,8 +578,7 @@ function App() {
               </>
             )}
             {page === "match" && m && (
-              <Scoring
-                key={m.id}
+              <Scoring key={[tid,d.id,m.id].join("/")} occupiedCourts={tournamentMatches.filter(x => x.match.status === "live").map(x => x.match.court)}
                 {...{ t, d, m, names, action, admin }}
                 edit={canScore(m)}
                 blocked={offline || link !== "Connected" || busy}
@@ -598,7 +588,7 @@ function App() {
               />
             )}
             {page === "admin" && admin && (
-              <Admin umpires={s.umpires || []} key={d.id} {...{ t, d, action, send, nav }} />
+              <Admin key={d.id} {...{ t, d, action, send, nav }} />
             )}
             {page === "share" && (
               <>
@@ -814,7 +804,7 @@ function MatchList({
                       {
                         court: +f.get("court")!,
                         slot: +f.get("slot")!,
-                        ref: f.get("ref"),
+                        ref: x.ref,
                       },
                       x,
                     )
@@ -839,9 +829,6 @@ function MatchList({
                     defaultValue={x.slot}
                   />
                 </Field>
-                <Field label="Umpire username or account ID">
-                  <input name="ref" defaultValue={x.ref} />
-                </Field>
                 <button>Save assignment</button>
               </form>
             )}
@@ -851,6 +838,7 @@ function MatchList({
   );
 }
 function Scoring({
+  occupiedCourts,
   t,
   d,
   m,
@@ -861,6 +849,7 @@ function Scoring({
   blocked,
   history,
 }: {
+  occupiedCourts: number[];
   t: Tournament;
   d: Division;
   m: Match;
@@ -872,6 +861,8 @@ function Scoring({
   history: import("../shared/model").Audit[];
 }) {
   const [review, setReview] = useState(false);
+  const [startCourt, chooseCourt] = useState<number | null>(null);
+  const court = admin ? startCourt ?? m.court : m.court;
   const [openingSide, setOpeningSide] = useState(0);
   const score = m.games.at(-1)!,
     done = gameWinner(score, m.rules) >= 0,
@@ -921,6 +912,9 @@ function Scoring({
       </div>
       {edit && (
         <div className="actions panel">
+          {admin && m.status === "scheduled" && <Field label="Start on court"><select value={court} onChange={e => chooseCourt(Number(e.target.value))}>
+            {t.courts.map((name,i) => <option key={i} value={i} disabled={occupiedCourts.includes(i)}>{name}{occupiedCourts.includes(i) ? " (playing)" : ""}</option>)}
+          </select></Field>}
           {(m.status === "scheduled" || (done && !winner && m.status === "live")) && (
             <Field label="Opening serve"><select value={openingSide} onChange={e => setOpeningSide(Number(e.target.value))}>
               {[m.a, m.b].map((id,i) => <option key={i} value={i}>{names(id)}</option>)}
@@ -934,8 +928,8 @@ function Scoring({
           {m.status === "scheduled" && (
             <button
               className="primary"
-              disabled={locked || !m.a || !m.b}
-              onClick={() => action("start", {side:openingSide}, m)}
+              disabled={locked || !m.a || !m.b || occupiedCourts.includes(court)}
+              onClick={() => action("start", {side:openingSide, ...(admin ? {court} : {})}, m)}
             >
               Start match
             </button>
@@ -1065,7 +1059,6 @@ function Scoring({
   );
 }
 function Admin({
-  umpires,
   t,
   d,
   action,
@@ -1077,7 +1070,6 @@ function Admin({
   action: ActionFn;
   send: (mode: string, data: any) => Promise<boolean>;
   nav: (p: string) => void;
-  umpires: {uid:string; name:string; active:boolean}[];
 }) {
   const [teams, setTeams] = useState(d.teams);
   const [regenerating, setRegenerating] = useState(false);
@@ -1173,49 +1165,6 @@ function Admin({
             </button>
           </>
         )}
-      </details>
-      <details className="panel">
-        <summary>Umpire codes and access</summary>
-        {serverMode && <form className="teamrow" onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const fields = new FormData(form);
-          if (await send("staff", {
-            name: fields.get("name"),
-            role: "referee", pin: fields.get("code"),
-          })) form.reset();
-        }}>
-          <Field label="Umpire name">
-            <input name="name" required maxLength={64} placeholder="e.g. Patot" />
-          </Field>
-          <Field label="Private umpire code (5–12 digits)">
-            <input name="code" type="password" autoComplete="new-password" required inputMode="numeric" pattern="[0-9]{5,12}" />
-          </Field>
-          <button>Create umpire</button>
-        </form>}
-        {umpires.map(u => <div className="teamrow" key={u.uid}>
-          <strong>{u.name}</strong><span>{u.active ? "Active" : "Inactive"}</span>
-          <button onClick={() => send("staff", {uid:u.uid, role:u.active ? "spectator" : "referee"})}>{u.active ? "Disable code" : "Enable code"}</button>
-        </div>)}
-        <form
-          className="teamrow"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            send("staff", { uid: f.get("uid"), role: f.get("role") });
-          }}
-        >
-          <Field label="Existing username or account ID">
-            <input required name="uid" placeholder="Referee user ID" />
-          </Field>
-          <Field label="Access">
-            <select name="role">
-              <option>referee</option>
-              <option>spectator</option>
-            </select>
-          </Field>
-          <button>Save access</button>
-        </form>
       </details>
       <details className="panel">
         <summary>Resolve a ranking tie</summary>

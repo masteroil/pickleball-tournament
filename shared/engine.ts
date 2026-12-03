@@ -227,7 +227,7 @@ export function apply(
     "incident",
   ].includes(kind);
   check(
-    admin || (score && actor.role === "referee" && m?.ref === actor.uid),
+    admin || (score && actor.role === "referee" && (actor.court === undefined ? m?.ref === actor.uid : m?.court === actor.court)),
     "Permission denied",
   );
   check(

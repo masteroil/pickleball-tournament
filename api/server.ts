@@ -1,4 +1,4 @@
-import { updateDecemberDraw } from "./december-draw";
+import { registerLateMensSinglesPlayer, updateDecemberDraw } from "./december-draw";
 import express from "express";
 import cors from "cors";
 import { rateLimit } from "express-rate-limit";
@@ -34,8 +34,6 @@ const sessionFor = (cookies?: string, bearer?: string) =>
   });
 const requestSession = (req: express.Request) =>
   sessionFor(req.headers.cookie, req.get("Authorization")?.replace(/^Bearer /, ""));
-const pin = z.string().regex(/^\d{5,12}$/);
-const pinKey = (tid: string, code: string) => digest(JSON.stringify(["umpire", tid, code]));
 const app = express(),
   server = createServer(app);
 const io = new Server(server, {
@@ -109,17 +107,16 @@ app.post(
   },
 );
 app.post("/api/court-entry", rateLimit({ windowMs: 60000, limit: 12, skipSuccessfulRequests: true }), async (req, res) => {
-  const { tid, court, code } = z.object({tid: id, court: z.number().int().nonnegative(), code: pin}).parse(req.body);
-  const credential = await collection("umpireCodes").findOne({ tournamentId: tid, key: pinKey(tid, code) });
+  const { tid, court } = z.object({tid: id, court: z.number().int().nonnegative()}).parse(req.body);
   const tournament = await collection("tournaments").findOne({ tournamentId: tid });
-  if (!credential || !tournament || court >= tournament.value.courts.length ||
-      !(await collection("tournamentStaff").findOne({tournamentId: tid, uid: credential.uid, role: "referee"}))) {
-    res.status(401).json({error: "Invalid court or umpire code"});
+  if (!tournament?.value.visible || court >= tournament.value.courts.length) {
+    res.status(404).json({error: "Court unavailable"});
     return;
   }
   const token = randomBytes(32).toString("hex");
-  await collection("sessions").insertOne({ uid: credential.uid, name: credential.name, tid, court, digest: digest(token), expires: new Date(Date.now() + 12 * 3600000) });
-  res.json({ token, uid: credential.uid });
+  const uid = "court_" + randomBytes(12).toString("hex");
+  await collection("sessions").insertOne({uid, tid, court, digest: digest(token), expires: new Date(Date.now() + 12 * 3600000)});
+  res.json({token, uid});
 });
 app.post("/api/logout", async (req, res) => {
   await collection("sessions").deleteOne({
@@ -129,7 +126,7 @@ app.post("/api/logout", async (req, res) => {
     .clearCookie("pb_session", { path: "/", httpOnly: true, secure, sameSite, partitioned: sameSite === "none" })
     .json({ ok: true });
 });
-async function snapshot(tid: string, uid: string) {
+async function snapshot(tid: string, uid: string, court?: number) {
   return client.withSession((s) =>
     s.withTransaction(async () => {
       const staff = await collection("tournamentStaff")
@@ -171,14 +168,13 @@ async function snapshot(tid: string, uid: string) {
             { session: s, projection: { _id: 1 } },
           )),
         ),
-        role,
-        umpires: role === "admin" ? (await collection("umpireCodes").find({tournamentId: tid}, {session:s}).toArray()).map(v => ({uid:v.uid, name:v.name, active: data?.staff[v.uid] === "referee"})) : [],
+        role: court != null && t?.visible ? "referee" : role,
         catalog,
         t,
         history,
         events:
           role === "spectator"
-            ? data?.events.map(publicDivision) || []
+            ? data?.events.map(d => publicDivision(d, court)) || []
             : data?.events || [],
       };
     }),
@@ -188,7 +184,7 @@ app.get("/api/read", async (req, res) => {
   const tid = String(req.query.tid || "");
   const session = await requestSession(req);
   const uid = !session?.tid || session.tid === tid ? session?.uid || "" : "";
-  res.json({...await snapshot(tid, uid), umpireName: session?.tid === tid ? session.name : undefined, court: session?.tid === tid ? session.court : null});
+  res.json({...await snapshot(tid, uid, session?.tid === tid ? session.court : undefined), court: session?.tid === tid ? session.court : null});
 });
 io.use(async (socket, next) => {
   try {
@@ -239,12 +235,6 @@ app.post(
         );
     }
     if (p.mode === "staff") {
-      if (p.pin !== undefined) {
-        pin.parse(p.pin);
-        p.name = z.string().trim().min(1).max(64).parse(p.name);
-        p.uid = "ump_" + digest(JSON.stringify([p.tid, p.name.toLowerCase()])).slice(0,32);
-        check(p.role === "referee", "Invalid role");
-      }
       id.parse(p.uid);
       if (p.accessCode !== undefined) {
         username.parse(p.uid);
@@ -265,9 +255,8 @@ app.post(
         const r = await load(p.tid, s);
         if (session?.tid) {
           const match = r?.events.find(d => d.id === p.eid)?.matches.find(m => m.id === p.action?.match);
-          check(session.tid === p.tid && p.mode === "action" && r?.staff[uid] === "referee" &&
+          check(session.tid === p.tid && r?.t.visible && p.mode === "action" &&
             match && match.court === session.court, "Permission denied");
-          if (!match.ref && (p.action.kind === "start" || match.status === "live")) match.ref = uid;
         }
         if (p.mode === "create") {
           check(
@@ -281,10 +270,7 @@ app.post(
           check(
             r?.staff[uid] === "admin" ||
               (p.mode === "action" &&
-                session?.tid === p.tid && r?.staff[uid] === "referee" &&
-                r.events
-                  .find((d) => d.id === p.eid)
-                  ?.matches.find((m) => m.id === p.action.match)?.ref === uid),
+                session?.tid === p.tid),
             "Permission denied",
           );
         const previous = await collection("scoreRequests").findOne(key, {
@@ -298,11 +284,7 @@ app.post(
           return previous.result;
         }
         if (p.mode === "staff") {
-          if (p.pin !== undefined) {
-            const key = pinKey(p.tid, p.pin);
-            check(!(await collection("umpireCodes").findOne({tournamentId:p.tid, $or:[{uid:p.uid},{key}]}, {session:s})), "Umpire name or code already in use");
-            await collection("umpireCodes").insertOne({tournamentId:p.tid, uid:p.uid, name:p.name, key}, {session:s});
-          } else if (p.accessCode !== undefined) {
+          if (p.accessCode !== undefined) {
             check(!(await collection("users").findOne({ uid: p.uid }, { session: s })), "Username already taken");
             await collection("users").insertOne({
               uid: p.uid, username: p.uid, email: p.uid, organizer: false,
@@ -312,7 +294,7 @@ app.post(
             check(await collection("users").findOne({ uid: p.uid }, { session: s }) || await collection("umpireCodes").findOne({tournamentId:p.tid, uid:p.uid}, {session:s}), "Unknown staff account");
           }
         }
-        const record = change(r, uid, p);
+        const record = change(r, uid, p, session?.tid ? session.court : undefined);
         const changed =
           p.mode === "create" || p.mode === "division"
             ? [p.eid, ...(p.additional || []).map((d: any) => d.id)]
@@ -363,6 +345,7 @@ app.use(
 );
 await initialize();
 await updateDecemberDraw();
+await registerLateMensSinglesPlayer();
 // Only a service operator with private environment access can bootstrap an organizer.
 if (process.env.ORGANIZER_EMAIL && process.env.ORGANIZER_PASSWORD) {
   const email = z.email().parse(process.env.ORGANIZER_EMAIL.trim().toLowerCase());
