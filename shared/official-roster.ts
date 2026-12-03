@@ -77,7 +77,7 @@ export const officialRoster: Record<string, string[][]> = {
     ["Doroteo Garcia", "Cris Vela Victoria"],
     ["Francis Segundo Austria", "Norman Alexander Austria"],
     ["Emmanuel Halog", "Diego Gabriel Alvarez"],
-    ["Marcus Swanepoel", "Fernando Montoro"],
+    ["Nicolas Ho", "Fernando Montoro"],
     ["Juan Ramon Mitra", "David Alejandro Esteban"],
     ["Aizem Dairo", "Argie Shawn Sabenacio"],
   ],
