@@ -494,6 +494,14 @@ footer span {
   margin: 0 0.5em;
 }
 @media (max-width: 680px) {
+  .actions.panel > .field {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .actions.panel > .field select {
+    width: 100%;
+    text-overflow: ellipsis;
+  }
   .bar,
   main,
   footer {
