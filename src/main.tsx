@@ -804,7 +804,7 @@ function MatchList({
                       {
                         court: +f.get("court")!,
                         slot: +f.get("slot")!,
-                        ref: x.ref,
+                        ref: serverMode ? x.ref : String(f.get("ref") || ""),
                       },
                       x,
                     )
@@ -829,6 +829,7 @@ function MatchList({
                     defaultValue={x.slot}
                   />
                 </Field>
+                {!serverMode && <Field label="Umpire username or account ID"><input name="ref" defaultValue={x.ref} /></Field>}
                 <button>Save assignment</button>
               </form>
             )}
