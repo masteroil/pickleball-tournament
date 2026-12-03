@@ -72,7 +72,7 @@ test("organizer creates eight entries, generates twelve matches and assigns a re
     .locator("form")
     .getByRole("button", { name: "Create tournament" })
     .click();
-  await page.getByRole("button", { name: "Generate schedule" }).click();
+  await page.getByRole("button", { name: "Generate schedule", exact: true }).click();
   await expect(
     page.getByText(/8 entries · 2 pools · 12 matches/),
   ).toBeVisible();
@@ -97,9 +97,12 @@ test("referee confirms a result and the desk corrects it with an audit trail", a
   await page.goto("/");
   await signIn(page, "referee");
   await page.goto("/#match/demo/mixed/P5");
+  const service = page.locator("details").filter({has: page.locator("summary", {hasText:/Correct service|Set current service/})});
+  await expect(service).toBeVisible();
+  if (await service.getAttribute("open") === null) await service.locator("summary").click();
   await page.getByRole("button", {name:"Lia Reyes & Noel Ramos ●",exact:true}).click();
   const point = page.getByRole("button", { name: /^Rally won/ }).first();
-  for (let target = 9; target <= 15; target++) {
+  for (let target = Number(await page.getByTestId("score-0").textContent()) + 1; target <= 15; target++) {
     await point.click();
     await expect(page.getByTestId("score-0")).toHaveText(String(target));
   }
