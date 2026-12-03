@@ -17,10 +17,11 @@ export const guideDivisions: GuideDivision[] = [
       5,
       5,
       5,
-      5
+      4,
+      4
     ],
-    "qualifiersPerPool": 2,
-    "wildcards": 0,
+    "qualifiersPerPool": 1,
+    "wildcards": 3,
     "doubleThree": false,
     "type": "singles"
   },
@@ -67,7 +68,7 @@ export const guideDivisions: GuideDivision[] = [
     "code": "NM",
     "name": "Novice Men’s Doubles",
     "sizes": [
-      5,
+      6,
       5
     ],
     "qualifiersPerPool": 2,

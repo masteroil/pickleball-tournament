@@ -23,15 +23,15 @@ Pool schedules use sixteen half-hour slots per day from 09:00 local venue time, 
 
 ## El Nido event preset
 
-The updated guide lists 94 entries in the detailed roster across eight divisions. Its division rows total 21 pools, 166 pool matches and 28 knockout matches for 194 matches. The summary row lists 19 pools. The preset follows the division rows.
+The December 3 draw lists 98 entries across eight divisions. The individual draws contain 22 pools and produce 173 round-robin matches.
 
 | Division | Pools | Qualifiers |
 |---|---|---|
-| Men’s Singles | 5, 5, 5, 5 | 2 per pool |
+| Men’s Singles | 5, 5, 5, 4, 4 | Pool winners plus three runners-up |
 | Women’s Singles | 5, 4, 4 | 1 per pool plus one runner-up |
 | Novice Mixed Doubles | 5, 4, 4 | 1 per pool plus one runner-up |
 | Beginner Mixed Doubles | 4, 4, 4 | 1 per pool plus one runner-up |
-| Novice Men’s Doubles | 5, 5 | 2 per pool |
+| Novice Men’s Doubles | 6, 5 | 2 per pool |
 | Beginner Men’s Doubles | 4, 4, 4 | 1 per pool plus one runner-up |
 | Novice Women’s Doubles | 5 | 4 per pool |
 | Beginner Women’s Doubles | 5, 4 | 2 per pool |

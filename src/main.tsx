@@ -368,7 +368,7 @@ function App() {
         {page === "roster" ? (
           <section>
             <h2>El Nido Pickleball Open 2026 · Official roster</h2>
-            <p>94 entries across 8 divisions · December 4–6, El Nido Pickle Park</p>
+            <p>98 entries across 8 divisions · December 4–6, El Nido Pickle Park</p>
             {guideDivisions.map(({code,name,sizes}) => (
               <section className="panel" key={code}>
                 <h3>{name} ({officialRoster[code].length})</h3>
