@@ -100,7 +100,7 @@ function App() {
             : {
                 ...prev,
                 events: prev.events.map((event) =>
-                  event.id !== d?.id
+                  event.id !== (extra.eid || d?.id)
                     ? event
                     : {
                         ...event,
@@ -114,15 +114,16 @@ function App() {
               },
         );
     });
-  const action = (kind: string, data: any = {}, match?: Match) => {
+  const action = (kind: string, data: any = {}, match?: Match, event = d) => {
     const requestId = uuid();
     return send("action", {
+      eid: event?.id,
       requestId,
       action: {
         kind,
         data,
         requestId,
-        expected: match ? match.version : d?.revision,
+        expected: match ? match.version : event?.revision,
         ...(match ? { match: match.id } : {}),
       },
     });
@@ -159,7 +160,7 @@ function App() {
   ];
   const tournamentMatches = s.events
     .flatMap((event) => event.matches.map((match) => ({ event, match })))
-    .sort((a, b) => a.match.slot - b.match.slot);
+    .sort((a, b) => (b.match.queuedAt || 0) - (a.match.queuedAt || 0) || a.match.slot - b.match.slot);
   const courtNumber = /^\d+$/.test(mid) ? Number(mid) : -1;
   const validCourt = t?.id === tid && courtNumber >= 0 && courtNumber < t.courts.length;
   const needsCourtSession = serverMode && !admin && (s.role !== "referee" || s.court !== courtNumber);
@@ -189,7 +190,7 @@ function App() {
   const nextMatch =
     assigned.find(({ match }) => match.status === "live") || assigned[0];
   useEffect(() => {
-    if (page === "court" && nextMatch) {
+    if (!serverMode && page === "court" && nextMatch) {
       go("match", tid, nextMatch.event.id, nextMatch.match.id);
     }
   }, [page, tid, nextMatch?.event.id, nextMatch?.match.id]);
@@ -394,6 +395,13 @@ function App() {
             </h2>
             {courtError ? <p>{courtError} <button onClick={() => retryCourt(n => n+1)}>Retry</button></p>
               : !serverMode && !s.uid ? <SignIn run={run} done={() => {}} />
+              : serverMode && t && nextMatch ? <Scoring key={nextMatch.event.id + "/" + nextMatch.match.id}
+                  t={t} d={nextMatch.event} m={nextMatch.match} names={id => displayName(nextMatch.event,id)}
+                  action={(kind,data,match) => action(kind,data,match,nextMatch.event)}
+                  occupiedCourts={tournamentMatches.filter(x => x.match.status === "live").map(x => x.match.court)}
+                  resume={() => send("settings",{settings:{paused:false}})}
+                  admin={admin} edit={canScore(nextMatch.match)} blocked={offline || link !== "Connected" || busy}
+                  history={(s.history[nextMatch.event.id] || []).filter(a => a.match === nextMatch.match.id)} />
               : <p>{!validCourt ? "Looking up this court…" : needsCourtSession || nextMatch
                 ? "Opening court scoring…" : "No available match on this court."}</p>}
 
@@ -578,7 +586,7 @@ function App() {
               </>
             )}
             {page === "match" && m && (
-              <Scoring key={[tid,d.id,m.id].join("/")} occupiedCourts={tournamentMatches.filter(x => x.match.status === "live").map(x => x.match.court)}
+              <Scoring resume={() => send("settings", {settings:{paused:false}})} key={[tid,d.id,m.id].join("/")} occupiedCourts={tournamentMatches.filter(x => x.match.status === "live").map(x => x.match.court)}
                 {...{ t, d, m, names, action, admin }}
                 edit={canScore(m)}
                 blocked={offline || link !== "Connected" || busy}
@@ -839,6 +847,7 @@ function MatchList({
   );
 }
 function Scoring({
+  resume,
   occupiedCourts,
   t,
   d,
@@ -851,6 +860,7 @@ function Scoring({
   history,
 }: {
   occupiedCourts: number[];
+  resume: () => Promise<boolean>;
   t: Tournament;
   d: Division;
   m: Match;
@@ -913,9 +923,14 @@ function Scoring({
       </div>
       {edit && (
         <div className="actions panel">
-          {admin && m.status === "scheduled" && <Field label="Start on court"><select value={court} onChange={e => chooseCourt(Number(e.target.value))}>
-            {t.courts.map((name,i) => <option key={i} value={i} disabled={occupiedCourts.includes(i)}>{name}{occupiedCourts.includes(i) ? " (playing)" : ""}</option>)}
+          {admin && m.status === "scheduled" && <Field label="Court for this match"><select value={court} onChange={e => chooseCourt(Number(e.target.value))}>
+            {t.courts.map((name,i) => <option key={i} value={i} >{name}{occupiedCourts.includes(i) ? " (playing)" : ""}</option>)}
           </select></Field>}
+          {admin && m.status === "scheduled" && <button disabled={blocked || !m.a || !m.b}
+            onClick={() => action("queueCourt", {court}, m)}>Assign next on {t.courts[court]}</button>}
+          {m.status === "scheduled" && m.queuedAt && <p>Assigned next on {t.courts[m.court]}.</p>}
+          {t.paused && <p>Tournament is paused. {admin && <button disabled={blocked} onClick={resume}>Resume operations</button>}</p>}
+          {m.status === "scheduled" && occupiedCourts.includes(court) && <p>{t.courts[court]} has a live match.</p>}
           {(m.status === "scheduled" || (done && !winner && m.status === "live")) && (
             <Field label="Opening serve"><select value={openingSide} onChange={e => setOpeningSide(Number(e.target.value))}>
               {[m.a, m.b].map((id,i) => <option key={i} value={i}>{names(id)}</option>)}

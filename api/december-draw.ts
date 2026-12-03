@@ -58,3 +58,31 @@ export async function registerLateMensSinglesPlayer() {
     await save(record, session, [d.id]);
   }));
 }
+
+export async function correctOfficialScoring() {
+  const tournamentId = "8c3bae5a73cff23a7d2c1d07e77d6ee9";
+  await client.withSession(session => session.withTransaction(async () => {
+    const root = await collection("tournaments").findOne({tournamentId}, {session});
+    if (!root || root.semifinalScoringApplied) return;
+    const record = await load(tournamentId,session);
+    if (!record) return;
+    const changed: string[] = [];
+    for (const preset of guideEvents()) {
+      const d = record.events.find(e => e.id === preset.id);
+      if (!d) continue;
+      const {poolRules, quarterRules, semifinalRules} = preset.config;
+      Object.assign(d.config,{poolRules, quarterRules, semifinalRules});
+      const last = Math.max(-1,...d.matches.filter(m => m.phase === "playoff").map(m => m.round));
+      for (const m of d.matches) {
+        if (m.status !== "scheduled" || m.started) continue;
+        m.rules = m.phase === "pool" ? poolRules : m.round === last ? d.config.playoffRules :
+          m.round === last - 1 ? semifinalRules! : quarterRules!;
+        m.version++;
+      }
+      d.revision++;
+      changed.push(d.id);
+    }
+    await save(record,session,changed);
+    await collection("tournaments").updateOne({tournamentId},{$set:{semifinalScoringApplied:true}},{session});
+  }));
+}

@@ -168,6 +168,10 @@ describe("parallel division play and court QR scoring", () => {
       return mutate(d, demoTournament, [other], actor,
         {kind, data, match:m.id, expected:m.version, requestId:crypto.randomUUID()}, 102);
     };
+    const scheduled = women.matches[0];
+    mutate(women, {...demoTournament, paused:true}, [men], admin,
+      {kind:"queueCourt", data:{court:2}, match:scheduled.id, expected:scheduled.version, requestId:"pick-next"}, 100);
+    expect(scheduled).toMatchObject({queuedAt:100,court:2,status:"scheduled"});
     run(men,women,admin,"start",{court:0});
     expect(() => run(structuredClone(women),men,admin,"start",{court:0})).toThrow("conflict");
     run(women,men,admin,"start",{court:2});

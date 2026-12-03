@@ -1,4 +1,4 @@
-import { registerLateMensSinglesPlayer, updateDecemberDraw } from "./december-draw";
+import { correctOfficialScoring, registerLateMensSinglesPlayer, updateDecemberDraw } from "./december-draw";
 import express from "express";
 import cors from "cors";
 import { rateLimit } from "express-rate-limit";
@@ -346,6 +346,7 @@ app.use(
 await initialize();
 await updateDecemberDraw();
 await registerLateMensSinglesPlayer();
+await correctOfficialScoring();
 // Only a service operator with private environment access can bootstrap an organizer.
 if (process.env.ORGANIZER_EMAIL && process.env.ORGANIZER_PASSWORD) {
   const email = z.email().parse(process.env.ORGANIZER_EMAIL.trim().toLowerCase());

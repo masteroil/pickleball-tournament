@@ -36,7 +36,7 @@ The December 3 draw lists 99 entries across eight divisions. The individual draw
 | Novice Women’s Doubles | 5 | 4 per pool |
 | Beginner Women’s Doubles | 5, 4 | 2 per pool |
 
-Local ranking uses win percentage, points won percentage and eligible head-to-head results. Unresolved places require a recorded decision. Pool games and singles quarterfinals go to 15, win by two. Semifinals and finals use best of three to 11, win by two.
+Local ranking uses win percentage, points won percentage and eligible head-to-head results. Unresolved places require a recorded decision. Pool games and singles quarterfinals are one game to 11, win by one. Semifinals are one game to 15, win by two. Finals are best of three games to 11, win by two.
 
 ## Run the MongoDB API
 

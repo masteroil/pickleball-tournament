@@ -8,6 +8,7 @@ export type Team = {
 };
 export type Service = { side: number; dots: number };
 export type Match = {
+  queuedAt?: number;
   id: string;
   phase: "pool" | "playoff";
   pool: number;
@@ -44,6 +45,7 @@ export type Config = {
   poolRules: Rules;
   playoffRules: Rules;
   quarterRules?: Rules;
+  semifinalRules?: Rules;
 };
 export type Division = {
   id: string;

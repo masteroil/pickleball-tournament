@@ -51,10 +51,10 @@ export function mutate(
   now: number,
 ) {
   const oldMatches = act.kind === "regenerate" ? d.matches : [];
-  if (act.kind === "start" && act.data?.court !== undefined) {
+  if (act.kind === "queueCourt" || (act.kind === "start" && act.data?.court !== undefined)) {
     check(actor.role === "admin", "Permission denied");
     const match = d.matches.find(m => m.id === act.match);
-    const court = act.data.court;
+    const court = act.data?.court;
     check(match && Number.isInteger(court) && court >= 0 && court < t.courts.length, "Invalid court");
     if (court !== match.court) {
       const fixtures = [...others.flatMap(event => event.matches), ...d.matches.filter(m => m !== match)];

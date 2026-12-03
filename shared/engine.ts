@@ -43,6 +43,7 @@ export function validateConfig(c: Config) {
   for (const [stage, r] of [
     ["pool", c.poolRules],
     ["playoff", c.playoffRules],
+    ...(c.semifinalRules ? [["playoff", c.semifinalRules]] : []),
     ...(c.quarterRules ? [["playoff", c.quarterRules]] : []),
   ] as ["pool" | "playoff", Rules][]) {
     if (
@@ -191,7 +192,7 @@ export function playoffs(d: Division, courts: number, seeds = qualifiers(d)) {
       previous = x.round;
       count = 0;
     }
-    const rules =
+    const rules = x.round === maxRound - 1 && d.config.semifinalRules ? d.config.semifinalRules :
       x.round === maxRound - 2 && d.config.quarterRules
         ? d.config.quarterRules
         : d.config.playoffRules;
@@ -315,7 +316,10 @@ export function apply(
     check(!d.matches.length, "Pool draw is locked once scheduled");
     d.teams = newDivision(d.id, d.config, data.teams).teams;
   } else if (m) {
-    if (kind === "assign") {
+    if (kind === "queueCourt") {
+      check(admin && m.status === "scheduled" && m.a && m.b, "Choose a scheduled match with both entries");
+      m.queuedAt = now;
+    } else if (kind === "assign") {
       check(m.status === "scheduled", "Only scheduled matches can be moved");
       const court = integer(data.court, 0, t.courts.length - 1),
         slot = integer(data.slot, 0, 2000);

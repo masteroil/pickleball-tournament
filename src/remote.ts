@@ -55,10 +55,10 @@ export function watch(
       const v = await request("read?tid=" + encodeURIComponent(tid));
       if (active && n === seq) {
         cb(v);
-        status(socket.connected ? "Connected" : "Offline");
+        status("Connected");
       }
     } catch {
-      if (active) status("Offline");
+      if (active && n === seq) status("Offline");
     }
   };
   const reset = () => {
@@ -68,8 +68,7 @@ export function watch(
   socket
     .on("connect", read)
     .on("changed", read)
-    .on("disconnect", () => status("Offline"))
-    .on("connect_error", () => status("Offline"));
+    .on("disconnect", read);
   window.addEventListener("session", reset);
   socket.connect();
   void read();

@@ -102,9 +102,9 @@ export function guideEvents(): Division[] {
       advance: d.qualifiersPerPool,
       wildcards: d.wildcards,
       doubleThree: d.doubleThree,
-      ...(d.code === "MS"
-        ? { quarterRules: { target: 15, margin: 2, bestOf: 1 } }
-        : {}),
+      poolRules: { target: 11, margin: 1, bestOf: 1 },
+      quarterRules: { target: 11, margin: 1, bestOf: 1 },
+      semifinalRules: { target: 15, margin: 2, bestOf: 1 },
     };
     let position = 0;
     const teams: Team[] = d.sizes.flatMap((size, pool) =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchWinner } from "../shared/model";
 import { guideEvents, demoDivision, demoTournament } from "../shared/seed";
-import { poolSchedule } from "../shared/engine";
+import { playoffs, poolSchedule } from "../shared/engine";
 
 describe("demo seed", () => {
   it("has all requested stages, including vacant playoff places", () => {
@@ -39,7 +39,13 @@ describe("demo seed", () => {
     expect(events.find(d => d.id === "bx")?.teams.filter(t => t.pool === 1)[2].players).toEqual(["Josie","Christopher"]);
     expect(events.flatMap((d) => d.matches)).toHaveLength(0);
     expect(events.flatMap((d) => poolSchedule(d, 4))).toHaveLength(177);
-    expect(events.find((d) => d.id === "ms")?.config.quarterRules).toEqual({
+    for (const d of events) {
+      expect(poolSchedule(d,3).every(m => m.rules.target === 11 && m.rules.margin === 1)).toBe(true);
+      const tree = playoffs(d,3,d.teams.slice(0,d.id === "ms" ? 8 : 4).map(t => t.id));
+      const finalRound = Math.max(...tree.map(m => m.round));
+      for (const m of tree) expect(m.rules.target).toBe(m.round === finalRound-1 ? 15 : 11);
+    }
+    expect(events.find((d) => d.id === "ms")?.config.semifinalRules).toEqual({
       target: 15,
       margin: 2,
       bestOf: 1,
