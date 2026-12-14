@@ -35,7 +35,12 @@ export async function logout() {
   window.dispatchEvent(new Event("session"));
 }
 export async function write(p: any) {
-  return { data: await request("write", p) };
+  try {
+    return { data: await request("write", p) };
+  } catch (error) {
+    window.dispatchEvent(new Event("refresh-scores"));
+    throw error;
+  }
 }
 export function watch(
   tid: string,
@@ -70,6 +75,7 @@ export function watch(
     .on("changed", read)
     .on("disconnect", read);
   window.addEventListener("session", reset);
+  window.addEventListener("refresh-scores", read);
   socket.connect();
   void read();
   const timer = setInterval(read, 15000);
@@ -77,6 +83,7 @@ export function watch(
     active = false;
     clearInterval(timer);
     window.removeEventListener("session", reset);
+    window.removeEventListener("refresh-scores", read);
     socket.removeAllListeners().disconnect();
   };
 }

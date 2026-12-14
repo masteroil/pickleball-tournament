@@ -98,6 +98,35 @@ export async function load(
     history: {},
   };
 }
+// Rally actions only touch the live match, its division revision and audit log.
+export async function loadScoringDivision(tournamentId: string, eventId: string, uid: string, session: ClientSession): Promise<RecordSet | undefined> {
+  const scope = {tournamentId,eventId};
+  const [row] = await collection("events").aggregate([
+    {$match:scope},
+    {$lookup:{from:"tournaments", pipeline:[{$match:{tournamentId}}], as:"root"}},
+    {$lookup:{from:"tournamentStaff", pipeline:[{$match:{tournamentId,uid}}], as:"staff"}},
+    {$lookup:{from:"matches", pipeline:[{$match:scope}], as:"matches"}},
+    {$lookup:{from:"teams", pipeline:[{$match:scope}], as:"teams"}},
+  ], {session}).toArray();
+  if (!row?.root[0]) return;
+  return {
+    t: row.root[0].value,
+    staff: {[uid]: row.staff[0]?.role || "spectator"},
+    events: [{...row.value, matches: row.matches.map((m: any) => m.value), teams: row.teams.map((t: any) => t.value)}],
+    history: {},
+  };
+}
+
+export async function saveScore(record: RecordSet, matchId: string, session: ClientSession) {
+  const d = record.events[0];
+  const scope = {tournamentId:record.t.id, eventId:d.id};
+  const match = d.matches.find(m => m.id === matchId)!;
+  await collection("tournaments").updateOne({tournamentId:record.t.id}, {$inc:{version:1}}, {session});
+  await collection("events").updateOne(scope, {$set:{"value.revision":d.revision}}, {session});
+  await collection("matches").updateOne({...scope,"value.id":matchId}, {$set:{value:match}}, {session});
+  await collection("scoreEvents").insertOne({...scope,value:record.history[d.id][0],created:new Date()}, {session});
+}
+
 export async function save(
   r: RecordSet,
   session: ClientSession,

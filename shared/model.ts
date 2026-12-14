@@ -6,7 +6,7 @@ export type Team = {
   players: string[];
   pool: number;
 };
-export type Service = { side: number; dots: number };
+export type Service = { side: number; dots: number; openingRight?: Pair; server?: number };
 export type Match = {
   queuedAt?: number;
   id: string;

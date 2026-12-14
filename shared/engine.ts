@@ -206,6 +206,19 @@ export function playoffs(d: Division, courts: number, seeds = qualifiers(d)) {
     };
   });
 }
+function openingService(d: Division, data: any) {
+  const side = integer(data.side ?? 0, 0, 1);
+  if (d.config.type === "singles" || !data.openingRight) return {side, dots: 1};
+  const openingRight: Pair = [integer(data.openingRight[0],0,1), integer(data.openingRight[1],0,1)];
+  return {side, dots: 1, openingRight, server: openingRight[side]};
+}
+
+export function rightPlayer(m: Match, side: number) {
+  const initial = m.service?.openingRight?.[side];
+  if (initial === undefined) return undefined;
+  return (initial + m.games.at(-1)![side]) % 2;
+}
+
 export function apply(
   d: Division,
   t: Tournament,
@@ -339,7 +352,7 @@ export function apply(
         ),
         "Court, team or referee already playing",
       );
-      m.service = { side: integer(data.side ?? 0, 0, 1), dots: 1 };
+      m.service = openingService(d, data);
       m.status = "live";
       m.started = now;
     } else if (kind === "reopen") {
@@ -404,18 +417,28 @@ export function apply(
             "Next game is unavailable",
           );
           m.games.push([0, 0]);
-          m.service = {side: integer(data.side ?? 0, 0, 1), dots: 1};
+          m.service = openingService(d, data);
         } else if (kind === "setService") {
           check(gameWinner(last, m.rules) < 0, "Game already complete");
-          m.service = {side: integer(data.side, 0, 1), dots: integer(data.dots, 1, d.config.type === "singles" ? 1 : 2)};
+          const side = integer(data.side, 0, 1);
+          const dots = integer(data.dots, 1, d.config.type === "singles" ? 1 : 2);
+          const right = rightPlayer(m, side);
+          const server = data.server === undefined ? right : integer(data.server, 0, 1);
+          m.service = right === undefined ? {side, dots} : {side, dots, server, openingRight:m.service?.openingRight};
         } else if (kind === "rally") {
           check(gameWinner(last, m.rules) < 0, "Game already complete");
           const serve = m.service;
           check(serve, "Set the current server first");
           const side = integer(data.side, 0, 1);
           if (side === serve.side) last[side]++;
-          else if (serve.dots === 2) m.service = {side: serve.side, dots: 1};
-          else m.service = {side, dots: d.config.type === "singles" ? 1 : 2};
+          else if (serve.dots === 2) {
+            m.service = {...serve, dots: 1};
+            if (serve.server !== undefined) m.service.server = 1 - serve.server;
+          } else {
+            const server = rightPlayer(m, side);
+            m.service = {side, dots: d.config.type === "singles" ? 1 : 2};
+            if (server !== undefined) Object.assign(m.service, {server, openingRight:serve.openingRight});
+          }
         } else if (kind === "point" || kind === "subtract") {
           const side = integer(data.side, 0, 1) as 0 | 1;
           if (kind === "point" && m.service) check(side === m.service.side, "Only the serving side can score");

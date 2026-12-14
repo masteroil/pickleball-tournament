@@ -14,7 +14,7 @@ import {
 } from "../shared/model";
 import { guideDivisions } from "../shared/schedule";
 import { officialRoster } from "../shared/official-roster";
-import { table, poolSchedule, playoffs } from "../shared/engine";
+import { apply, rightPlayer, table, poolSchedule, playoffs } from "../shared/engine";
 import { Field, Wizard, TeamEditor, pool, type Run } from "./forms";
 import "./style.css";
 const uuid = () => newId();
@@ -235,6 +235,9 @@ function App() {
               <div className="scoreline" key={i}>
                 <strong>
                   {displayName(event, id)} <ServiceDots match={x} side={i} />
+                  {x.status === "live" && x.service?.side === i && x.service.server !== undefined &&
+                    gameWinner(x.games.at(-1)!,x.rules) < 0 &&
+                    <small style={{display:"block"}}>Serving · {event?.teams.find(team => team.id === id)?.players[x.service.server]}</small>}
                 </strong>
                 <b>{x.games.at(-1)![i]}</b>
               </div>
@@ -488,7 +491,7 @@ function App() {
                     Sign in as referee
                   </button>
                 ) : (
-                  <MatchList
+                  <MatchList key={tid + "/" + d.id}
                     list={d.matches.filter(
                       (x) => page !== "ref" || canScore(x),
                     )}
@@ -780,7 +783,7 @@ function MatchList({
           <div key={x.id}>
             <div className="matchrow">
               <small>
-                {t.courts[x.court]} · {x.id}
+                {t.courts[x.court]} · {x.id}{x.queuedAt && x.status === "scheduled" ? " · Queued" : ""}
               </small>
               <button className="textbtn" onClick={() => open(x.id)}>
                 {names(x.a)} <small>vs</small> {names(x.b)}
@@ -788,19 +791,19 @@ function MatchList({
               <Status value={x.status} />
               {admin && x.status === "scheduled" && (
                 <button onClick={() => set(edit === x.id ? "" : x.id)}>
-                  Assign
+                  {serverMode ? "Assign court" : "Assign"}
                 </button>
               )}
             </div>
             {edit === x.id && (
-              <form
+              <form key={x.id + "/" + x.court}
                 className="teamrow"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
                   if (
                     await action(
-                      "assign",
+                      serverMode && x.a && x.b ? "queueCourt" : "assign",
                       {
                         court: +f.get("court")!,
                         ref: serverMode ? x.ref : String(f.get("ref") || ""),
@@ -821,7 +824,7 @@ function MatchList({
                   </select>
                 </Field>
                 {!serverMode && <Field label="Umpire username or account ID"><input name="ref" defaultValue={x.ref} /></Field>}
-                <button>Save assignment</button>
+                <button>{serverMode && x.a && x.b ? "Assign next" : "Save assignment"}</button>
               </form>
             )}
           </div>
@@ -834,7 +837,7 @@ function Scoring({
   occupiedCourts,
   t,
   d,
-  m,
+  m: savedMatch,
   names,
   action,
   edit,
@@ -854,10 +857,30 @@ function Scoring({
   blocked: boolean;
   history: import("../shared/model").Audit[];
 }) {
+  const [preview, setPreview] = useState<Match | null>(null);
+  const m = preview && preview.version > savedMatch.version ? preview : savedMatch;
+  async function scoreAction(kind: string, side?: number) {
+    if (preview || blocked) return;
+    const data = {side};
+    const copy = structuredClone(savedMatch);
+    const division = {...d, matches:[copy]};
+    apply(division, t, {uid:"preview", role:"referee", court:copy.court},
+      {kind, data, expected:copy.version, match:copy.id, requestId:"preview"}, Date.now());
+    setPreview(copy);
+    try {
+      await action(kind, data, savedMatch);
+    } finally {
+      setPreview(null);
+    }
+  }
+  const players = [m.a,m.b].map(id => d.teams.find(team => team.id === id)?.players || []);
+  const doubles = d.config.type === "doubles" && players.every(pair => pair.length === 2);
+  const [openingRight, setOpeningRight] = useState([0,0]);
   const [review, setReview] = useState(false);
   const [startCourt, chooseCourt] = useState<number | null>(null);
   const court = admin ? startCourt ?? m.court : m.court;
   const [openingSide, setOpeningSide] = useState(0);
+  const opening = {side:openingSide, ...(doubles ? {openingRight} : {})};
   const score = m.games.at(-1)!,
     done = gameWinner(score, m.rules) >= 0,
     winner = matchWinner(m),
@@ -871,6 +894,7 @@ function Scoring({
             {m.phase === "pool" ? pool(m.pool) : "Playoff"}
           </div>
           <h2>Game {m.games.length}</h2>
+          {preview && <small role="status">Saving score…</small>}
         </div>
         <Status value={m.status} />
       </div>
@@ -882,6 +906,14 @@ function Scoring({
         {[m.a, m.b].map((id, i) => (
           <section key={i} className="scoring">
             <h3>{names(id)} <ServiceDots match={m} side={i} /></h3>
+            {doubles && m.status === "live" && rightPlayer(m,i) !== undefined && (
+              <div className="positions">
+                {[rightPlayer(m,i)!, 1-rightPlayer(m,i)!].map((index,position) =>
+                  <div key={index}><strong>{position === 0 ? "Right" : "Left"}</strong> · {players[i][index]}
+                    {!done && m.service?.side === i && m.service.server === index && <strong> · Serving</strong>}
+                  </div>)}
+              </div>
+            )}
             <b data-testid={"score-" + i}>{score[i]}</b>
             <p>{gamesWon(m)[i]} games won</p>
             {edit && m.status === "live" && (
@@ -889,13 +921,13 @@ function Scoring({
                 <button
                   className="primary"
                   disabled={locked || done || !m.service}
-                  onClick={() => action("rally", { side: i }, m)}
+                  onClick={() => scoreAction("rally", i)}
                 >
                   Rally won · {names(id)}
                 </button>
                 <button
                   disabled={locked || score[i] === 0}
-                  onClick={() => action("subtract", { side: i }, m)}
+                  onClick={() => scoreAction("subtract", i)}
                 >
                   Subtract 1
                 </button>
@@ -915,20 +947,36 @@ function Scoring({
           {t.paused && <p>Tournament is paused. {admin && <button disabled={blocked} onClick={resume}>Resume operations</button>}</p>}
           {m.status === "scheduled" && occupiedCourts.includes(court) && <p>{t.courts[court]} has a live match.</p>}
           {(m.status === "scheduled" || (done && !winner && m.status === "live")) && (
-            <Field label="Opening serve"><select value={openingSide} onChange={e => setOpeningSide(Number(e.target.value))}>
+            <><Field label="Opening serve"><select value={openingSide} onChange={e => setOpeningSide(Number(e.target.value))}>
               {[m.a, m.b].map((id,i) => <option key={i} value={i}>{names(id)}</option>)}
             </select></Field>
+            {doubles && [openingSide,1-openingSide].map(side =>
+              <Field key={side} label={side === openingSide ? "First server · right" : "First receiver · right"}>
+                <select value={openingRight[side]} onChange={e => {
+                  const choice = Number(e.target.value);
+                  setOpeningRight(previous => previous.map((value,i) => i === side ? choice : value));
+                }}>
+                  {players[side].map((player,index) => <option key={index} value={index}>{player}</option>)}
+                </select>
+                <small>Left · {players[side][1-openingRight[side]]}</small>
+              </Field>)}</>
           )}
           {m.status === "live" && !done && <details open={!m.service || undefined}>
             <summary>{m.service ? "Correct service" : "Set current service to continue"}</summary>
-            {[m.a,m.b].map((id,i) => <div key={i}>{(d.config.type === "singles" ? [1] : [2,1]).map(dots =>
-              <button key={dots} disabled={locked} onClick={() => action("setService", {side:i,dots}, m)}>{names(id)} {"●".repeat(dots)}</button>)}</div>)}
+            {[m.a,m.b].map((id,i) => <div key={i}>
+              {(m.service?.openingRight ? players[i] : [names(id)]).map((player,server) =>
+                (d.config.type === "singles" ? [1] : [2,1]).map(dots =>
+                  <button key={server+"-"+dots} disabled={locked}
+                    onClick={() => action("setService", {side:i,dots,server}, m)}>
+                    {player} {"●".repeat(dots)}
+                  </button>))}
+            </div>)}
           </details>}
           {m.status === "scheduled" && (
             <button
               className="primary"
               disabled={locked || !m.a || !m.b || occupiedCourts.includes(court)}
-              onClick={() => action("start", {side:openingSide, ...(admin ? {court} : {})}, m)}
+              onClick={() => action("start", {...opening, ...(admin ? {court} : {})}, m)}
             >
               Start match
             </button>
@@ -937,12 +985,12 @@ function Scoring({
             <>
               <button
                 disabled={locked || !m.undo.length}
-                onClick={() => action("undo", {}, m)}
+                onClick={() => scoreAction("undo")}
               >
                 Undo last action
               </button>
               {done && !winner && (
-                <button disabled={locked} onClick={() => action("next", {side:openingSide}, m)}>
+                <button disabled={locked} onClick={() => action("next", opening, m)}>
                   Start next game
                 </button>
               )}

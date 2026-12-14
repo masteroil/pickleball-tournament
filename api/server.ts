@@ -14,6 +14,8 @@ import {
   load,
   save,
   publicDivision,
+  loadScoringDivision,
+  saveScore,
 } from "./db";
 import { change } from "../shared/operations";
 import { check } from "../shared/model";
@@ -252,7 +254,9 @@ app.post(
     };
     const result = await client.withSession((s) =>
       s.withTransaction(async () => {
-        const r = await load(p.tid, s);
+        const scoring = p.mode === "action" && p.action.match &&
+          ["rally","point","subtract","undo","setService","next"].includes(p.action.kind);
+        const r = scoring ? await loadScoringDivision(p.tid,p.eid,uid,s) : await load(p.tid, s);
         if (session?.tid) {
           const match = r?.events.find(d => d.id === p.eid)?.matches.find(m => m.id === p.action?.match);
           check(session.tid === p.tid && r?.t.visible && p.mode === "action" &&
@@ -299,7 +303,8 @@ app.post(
           p.mode === "create" || p.mode === "division"
             ? [p.eid, ...(p.additional || []).map((d: any) => d.id)]
             : [p.eid];
-        await save(record, s, changed);
+        if (scoring) await saveScore(record,p.action.match,s);
+        else await save(record, s, changed);
         const m = record.events
           .find((d) => d.id === p.eid)
           ?.matches.find((m) => m.id === p.action?.match);
